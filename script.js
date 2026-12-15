@@ -1,199 +1,171 @@
-
 /*
-  ANIMATIONS.JS — Nosso Cafés Especiais
+  SCRIPT.JS — Nosso Cafés Especiais
 
-  Centraliza os comportamentos animados do site.
-  Para adicionar novas animações, crie uma função nesta área
-  e inicialize-a dentro de initAnimations().
+  Animações do site (Web Animations API + um único laço de rolagem):
+  1. Intro do hero ............ animateHeroIntro
+  2. Hero sobe na rolagem ..... initHeroScrollEffect
+  3. Scroll-trigger (textos) .. initScrollReveal   → data-animate="fade-up|fade-in|slide-left|slide-right"
+                                                      data-delay="200" (ms)
+  4. Scroll-link (imagens) .... initParallax       → data-parallax="0.08" (negativo inverte o sentido)
+  5. Cardápio horizontal ...... initHorizontalMenu → basta adicionar um <article class="menu-card">
 
-  A API Web Animations permite controlar animações pelo JavaScript
-  sem espalhar @keyframes pelo CSS.
+  Valores de tempo e curva espelham os tokens de movimento em styles.css.
 */
-
 (() => {
   "use strict";
 
-  const prefersReducedMotion = window.matchMedia(
-    "(prefers-reduced-motion: reduce)"
-  );
+  const root = document.documentElement;
+  root.classList.add("js");
 
-  // Opções compartilhadas: duração, curva e preenchimento.
-  const motion = {
-    easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
-    fill: "both",
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+  const motion = { easing: "cubic-bezier(0.2, 0.7, 0.2, 1)", fill: "both" };
+
+  // Laço único de rolagem: cada módulo registra sua função de atualização.
+  const frameTasks = [];
+  let ticking = false;
+  const onFrame = (fn) => frameTasks.push(fn);
+  const requestFrame = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      frameTasks.forEach((fn) => fn());
+    });
   };
 
-  /**
-   * Anima a entrada do conteúdo principal do hero.
-   */
   function animateHeroIntro() {
-    const heroContent = document.querySelector(".hero-content");
-    const heroImage = document.querySelector(".hero-background");
+    const content = document.querySelector(".hero-content");
+    const image = document.querySelector(".hero-background");
+    if (!content || reduced.matches) return;
 
-    if (!heroContent || prefersReducedMotion.matches) return;
-
-    if (heroImage) {
-      heroImage.animate(
-        [
-          { opacity: 0.65, transform: "scale(1.06)" },
-          { opacity: 1, transform: "scale(1)" },
-        ],
-        {
-          duration: 1500,
-          easing: motion.easing,
-          fill: motion.fill,
-        }
+    if (image) {
+      image.animate(
+        [{ opacity: 0.65, transform: "scale(1.06)" }, { opacity: 1, transform: "scale(1)" }],
+        { duration: 1500, ...motion }
       );
     }
-
-    [...heroContent.children].forEach((element, index) => {
-      element.animate(
-        [
-          { opacity: 0, transform: "translateY(22px)" },
-          { opacity: 1, transform: "translateY(0)" },
-        ],
-        {
-          duration: 900,
-          delay: index * 100,
-          easing: motion.easing,
-          fill: motion.fill,
-        }
+    [...content.children].forEach((el, i) => {
+      el.animate(
+        [{ opacity: 0, transform: "translateY(22px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 900, delay: i * 100, ...motion }
       );
     });
   }
 
-  /**
-   * Efeito de profundidade: o hero sobe suavemente durante a rolagem.
-   * O requestAnimationFrame evita atualizações excessivas.
-   */
   function initHeroScrollEffect() {
     const hero = document.querySelector(".hero");
-    if (!hero) return;
-
-    if (prefersReducedMotion.matches) {
-      hero.style.transform = "";
-      return;
-    }
-
-    let ticking = false;
-
-    function updateHeroPosition() {
-      ticking = false;
-
-      const heroHeight = Math.max(hero.offsetHeight, 1);
-
-      const progress = Math.min(
-        Math.max(window.scrollY / heroHeight, 0),
-        1
-      );
-
+    if (!hero || reduced.matches) return;
+    onFrame(() => {
+      const progress = clamp(window.scrollY / Math.max(hero.offsetHeight, 1), 0, 1);
       hero.style.transform = `translate3d(0, ${-30 * progress}%, 0)`;
-    }
-
-    function requestUpdate() {
-      if (!ticking) {
-        ticking = true;
-        window.requestAnimationFrame(updateHeroPosition);
-      }
-    }
-
-    window.addEventListener("scroll", requestUpdate, {
-      passive: true,
     });
-
-    window.addEventListener("resize", requestUpdate);
-
-    updateHeroPosition();
   }
 
-  /**
-   * Revela elementos quando entram na área visível.
-   *
-   * Para usar em outro elemento HTML:
-   * data-animate="fade-up"
-   *
-   * Tipos disponíveis:
-   * - fade-up
-   * - fade-in
-   * - slide-left
-   * - slide-right
-   */
   function initScrollReveal() {
     const elements = document.querySelectorAll("[data-animate]");
-
     if (!elements.length) return;
 
-    if (
-      prefersReducedMotion.matches ||
-      !("IntersectionObserver" in window)
-    ) {
-      elements.forEach((element) => {
-        element.style.opacity = "1";
-        element.style.transform = "none";
-      });
-
+    if (reduced.matches || !("IntersectionObserver" in window)) {
+      elements.forEach((el) => { el.style.opacity = "1"; });
       return;
     }
 
-    const animationPresets = {
-      "fade-up": [
-        { opacity: 0, transform: "translateY(28px)" },
-        { opacity: 1, transform: "translateY(0)" },
-      ],
-
-      "fade-in": [
-        { opacity: 0 },
-        { opacity: 1 },
-      ],
-
-      "slide-left": [
-        { opacity: 0, transform: "translateX(28px)" },
-        { opacity: 1, transform: "translateX(0)" },
-      ],
-
-      "slide-right": [
-        { opacity: 0, transform: "translateX(-28px)" },
-        { opacity: 1, transform: "translateX(0)" },
-      ],
+    const presets = {
+      "fade-up": [{ opacity: 0, transform: "translateY(28px)" }, { opacity: 1, transform: "translateY(0)" }],
+      "fade-in": [{ opacity: 0 }, { opacity: 1 }],
+      "slide-left": [{ opacity: 0, transform: "translateX(28px)" }, { opacity: 1, transform: "translateX(0)" }],
+      "slide-right": [{ opacity: 0, transform: "translateX(-28px)" }, { opacity: 1, transform: "translateX(0)" }],
     };
 
     const observer = new IntersectionObserver(
-      (entries, currentObserver) => {
+      (entries, obs) => {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) return;
-
-          const element = entry.target;
-          const animationName = element.dataset.animate;
-          const keyframes = animationPresets[animationName];
-
-          if (keyframes) {
-            element.animate(keyframes, {
-              duration: 800,
-              easing: motion.easing,
-              fill: motion.fill,
-            });
-          }
-
-          currentObserver.unobserve(element);
+          const el = entry.target;
+          const keyframes = presets[el.dataset.animate] || presets["fade-up"];
+          el.animate(keyframes, {
+            duration: 800,
+            delay: Number(el.dataset.delay) || 0,
+            ...motion,
+          });
+          obs.unobserve(el);
         });
       },
-      {
-        threshold: 0.15,
-        rootMargin: "0px 0px -40px 0px",
-      }
+      { threshold: 0.15, rootMargin: "0px 0px -40px 0px" }
     );
-
-    elements.forEach((element) => observer.observe(element));
+    elements.forEach((el) => observer.observe(el));
   }
 
-  /**
-   * Ponto central de inicialização.
-   * Adicione aqui as funções de novas animações.
-   */
+  // Scroll-link: a imagem se desloca dentro da moldura conforme a posição na tela.
+  function initParallax() {
+    const images = [...document.querySelectorAll("[data-parallax]")];
+    if (!images.length || reduced.matches) return;
+
+    onFrame(() => {
+      const vh = window.innerHeight;
+      images.forEach((img) => {
+        const box = img.parentElement.getBoundingClientRect();
+        if (box.bottom < 0 || box.top > vh) return;
+        const p = (box.top + box.height / 2 - vh / 2) / (vh / 2 + box.height / 2); // -1 a 1
+        const y = -p * parseFloat(img.dataset.parallax) * box.height;
+        img.style.transform = `translate3d(0, ${y}px, 0) scale(1.18)`;
+      });
+    });
+  }
+
+  // Rolagem vertical converte em deslocamento horizontal do cardápio.
+  function initHorizontalMenu() {
+    const section = document.querySelector(".menu-scroll");
+    if (!section) return;
+    const sticky = section.querySelector(".menu-sticky");
+    const track = section.querySelector(".menu-track");
+    const bar = section.querySelector(".menu-progress span");
+    const photos = [...track.querySelectorAll(".menu-card-media img")];
+
+    if (reduced.matches) {
+      section.classList.add("is-native");
+      return;
+    }
+
+    let distance = 0;
+    const measure = () => {
+      distance = Math.max(0, track.offsetWidth - sticky.clientWidth);
+      section.style.height = `${sticky.offsetHeight + distance}px`;
+      requestFrame();
+    };
+
+    onFrame(() => {
+      const progress = distance ? clamp(-section.getBoundingClientRect().top / distance, 0, 1) : 0;
+      track.style.transform = `translate3d(${-progress * distance}px, 0, 0)`;
+      if (bar) bar.style.transform = `scaleX(${progress})`;
+
+      // Scroll-link nas fotos: acompanham o movimento do trilho.
+      const vw = window.innerWidth;
+      photos.forEach((img) => {
+        const box = img.parentElement.getBoundingClientRect();
+        const offset = box.left + box.width / 2 - vw / 2;
+        const limit = box.width * 0.09;
+        img.style.setProperty("--shift", `${clamp(-offset * 0.12, -limit, limit)}px`);
+      });
+    });
+
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("load", measure);
+    if ("ResizeObserver" in window) new ResizeObserver(measure).observe(track);
+  }
+
   function initAnimations() {
     animateHeroIntro();
     initHeroScrollEffect();
     initScrollReveal();
+    initParallax();
+    initHorizontalMenu();
+
+    window.addEventListener("scroll", requestFrame, { passive: true });
+    window.addEventListener("resize", requestFrame);
+    requestFrame();
   }
 
   document.addEventListener("DOMContentLoaded", initAnimations);
